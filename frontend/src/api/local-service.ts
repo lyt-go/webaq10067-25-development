@@ -60,6 +60,10 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const rows = listRows(key)
   const index = rows.findIndex((row) => Number(row.id) === id)
   if (index < 0) return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
+  const current = rows[index]
+  // 领域守卫：终态隔离、可证实性、状态机前置条件都不允许在共享页面里绕过。
+  const guard = typeof domain.guardAction === 'function' ? domain.guardAction(action, current) : null
+  if (guard && !guard.ok) return guard
   const hold = meta.hold
   if (hold && action === hold.action) {
     const link = rows[index][hold.match_field]
@@ -67,12 +71,17 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
-  const lastStatus = meta.statuses[meta.statuses.length - 1]
+  const pending = typeof domain.isPending === 'function'
+    ? domain.isPending(target)
+    : target !== meta.statuses[meta.statuses.length - 1] && target !== '已确认'
+  const abnormal = typeof domain.isAbnormal === 'function'
+    ? domain.isAbnormal(action, target)
+    : NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb))
   const updated: EntryRow = {
-    ...rows[index],
+    ...current,
     status: target,
-    pending: target !== lastStatus && target !== '已确认',
-    abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
+    pending,
+    abnormal,
   }
   const next = [...rows]
   next[index] = updated
@@ -85,8 +94,135 @@ export function runAction(key: string, id: number, action: string): ActionResult
   if (key === 'bundle' && action === '确认捆包') {
     syncChunksOnBundleConfirm(updated)
   }
+  // 浏览器测量草稿的每个动作都要在原请求/新草稿上留下可追查回执。
+  if (key === 'measure') {
+    const sideEffect = applyMeasureSideEffect(action, updated, current)
+    if (sideEffect && !sideEffect.ok) return sideEffect
+  }
 
   return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+}
+
+function nowStamp(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ')
+}
+
+function appendNote(row: EntryRow, receipt: string): EntryRow {
+  const prev = String(row['附注'] || '').trim()
+  return { ...row, '附注': prev ? `${prev}｜${receipt}` : receipt }
+}
+
+/**
+ * 测量草稿动作对加载时序的回执编排。
+ * 不变量：原请求行的“观测终态”只有在「凭样本办结」时，凭可证实样本改为已观测；
+ * 另发测量只把原请求转入“终态缺失”，新测量是独立的新草稿、新图册观察，
+ * 绝不回填原请求的终态。
+ */
+function applyMeasureSideEffect(action: string, draft: EntryRow, previous: EntryRow): ActionResult | null {
+  const requestRef = String(draft['关联请求编号'] || '').trim()
+  const receiptBase = `回执[${nowStamp()}] 草稿${draft['草稿编号']}（${draft['来源图册']}）${action}`
+  const waterfallRows = listRows('waterfall')
+  const sourceIndex = waterfallRows.findIndex(
+    (row) => String(row['请求编号'] || '').trim() === requestRef || String(row['登记编号'] || '').trim() === requestRef,
+  )
+
+  if (action === '恢复草稿') {
+    if (sourceIndex < 0) return { ok: false, message: `关联请求${requestRef}不存在，恢复失败` }
+    const source = appendNote(
+      { ...waterfallRows[sourceIndex], status: '待确认', pending: true, abnormal: true },
+      `${receiptBase}：页面在途关闭后恢复，列为时序复查待办，原浏览器仍未见终态`,
+    )
+    const next = [...waterfallRows]
+    next[sourceIndex] = source
+    saveRows('waterfall', next)
+    return null
+  }
+
+  if (action === '领用草稿') {
+    if (sourceIndex < 0) return { ok: false, message: `关联请求${requestRef}不存在，领用失败` }
+    const source = appendNote(waterfallRows[sourceIndex], `${receiptBase}：复查人领用，领用不代表原请求已结束`)
+    const next = [...waterfallRows]
+    next[sourceIndex] = source
+    saveRows('waterfall', next)
+    return null
+  }
+
+  if (action === '重开申请') {
+    if (sourceIndex < 0) return { ok: false, message: `关联请求${requestRef}不存在，重开失败` }
+    const source = appendNote(
+      waterfallRows[sourceIndex],
+      `${receiptBase}：原申请重开，凭仍可追查的真实样本继续处置`,
+    )
+    const next = [...waterfallRows]
+    next[sourceIndex] = source
+    saveRows('waterfall', next)
+    return null
+  }
+
+  if (action === '凭样本办结') {
+    if (sourceIndex < 0) return { ok: false, message: `关联请求${requestRef}不存在，办结失败` }
+    // 仅当样本可证实时才允许把原请求标记为已观测终态——依据是重开后追查的真实样本，
+    // 而不是新图册里后来成功的那笔并发观察。
+    const source = appendNote(
+      {
+        ...waterfallRows[sourceIndex],
+        观测终态: '已观测终态',
+        status: '已确认',
+        pending: false,
+        abnormal: false,
+      },
+      `${receiptBase}：凭可追查真实样本证实结束并办结，非并发观察代办`,
+    )
+    const next = [...waterfallRows]
+    next[sourceIndex] = source
+    saveRows('waterfall', next)
+    return null
+  }
+
+  if (action === '另发测量') {
+    if (sourceIndex >= 0) {
+      // 旧首开与未见终态的旧请求保留在清单里，只转入“终态缺失”，不消失。
+      const source = appendNote(
+        { ...waterfallRows[sourceIndex], status: '终态缺失', pending: true, abnormal: true },
+        `${receiptBase}：既有回执确认需另发一次测量，原请求保留为终态缺失`,
+      )
+      const next = [...waterfallRows]
+      next[sourceIndex] = source
+      saveRows('waterfall', next)
+    }
+    // 新发测量是新图册里的独立观察，生成独立草稿，不回填旧请求终态。
+    const measureRows = listRows('measure')
+    const newId = Math.max(0, ...measureRows.map((row) => Number(row.id) || 0)) + 1
+    const seq = newId.toString().padStart(4, '0')
+    const followUp: EntryRow = {
+      id: newId,
+      草稿编号: `MEAS-${seq}`,
+      来源图册: 'DOC-NEW-B',
+      页面URL: String(draft['页面URL'] || ''),
+      请求路径: String(draft['请求路径'] || ''),
+      关联请求编号: '',
+      首开时刻: nowStamp(),
+      观测终态: '未见终态',
+      经办人: String(draft['经办人'] || ''),
+      附注: `另发测量：针对草稿${draft['草稿编号']}原请求路径重新发起，独立观察，不代办原请求终态`,
+      status: '草稿',
+      pending: true,
+      abnormal: false,
+    }
+    saveRows('measure', [...measureRows, followUp])
+    return null
+  }
+
+  if (action === '撤回记录') {
+    if (sourceIndex >= 0) {
+      const source = appendNote(waterfallRows[sourceIndex], `${receiptBase}：草稿撤回，原请求记录仍保留备查`)
+      const next = [...waterfallRows]
+      next[sourceIndex] = source
+      saveRows('waterfall', next)
+    }
+    return null
+  }
+  return null
 }
 
 function syncBaselineOnProfileConfirm(profile: EntryRow): void {

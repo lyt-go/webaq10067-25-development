@@ -20,10 +20,15 @@ export const SEED_ROWS: Record<string, EntryRow[]> = {
     { "id": 4, "status": "已确认", "pending": false, "abnormal": false, "分片编号": "CHUN-0004", "所属捆包": "common-shared", "分片尺寸": "200KB", "登记编号": "CHUN-0004", "负责人": "wangwu", "生效版本": "1.3.0", "附注": "公共组件分片" },
   ],
   "waterfall": [
-    { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "请求编号": "WATE-0001", "资源路径": "/api/home/config", "耗时毫秒": 350, "登记编号": "WATE-0001", "负责人": "zhangsan", "生效版本": "1.2.0", "附注": "主配置接口" },
-    { "id": 2, "status": "待确认", "pending": true, "abnormal": true, "请求编号": "WATE-0002", "资源路径": "/static/product-gallery.js", "耗时毫秒": 8200, "登记编号": "WATE-0002", "负责人": "zhangsan", "生效版本": "1.2.1", "附注": "长耗时脚本加载" },
-    { "id": 3, "status": "已确认", "pending": false, "abnormal": false, "请求编号": "WATE-0003", "资源路径": "/api/search/query", "耗时毫秒": 220, "登记编号": "WATE-0003", "负责人": "lisi", "生效版本": "1.3.0", "附注": "搜索API调用" },
-    { "id": 4, "status": "已确认", "pending": false, "abnormal": false, "请求编号": "WATE-0004", "资源路径": "/static/font-roboto.woff2", "耗时毫秒": 450, "登记编号": "WATE-0004", "负责人": "wangwu", "生效版本": "1.3.0", "附注": "字体资源加载" },
+    { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "请求编号": "WATE-0001", "资源路径": "/api/home/config", "耗时毫秒": 350, "来源图册": "DOC-PROD-A", "观测终态": "已观测终态", "登记编号": "WATE-0001", "负责人": "zhangsan", "生效版本": "1.2.0", "附注": "主配置接口" },
+    { "id": 2, "status": "待确认", "pending": true, "abnormal": true, "请求编号": "WATE-0002", "资源路径": "/static/product-gallery.js", "耗时毫秒": 8200, "来源图册": "DOC-PROD-A", "观测终态": "未见终态", "登记编号": "WATE-0002", "负责人": "zhangsan", "生效版本": "1.2.1", "附注": "长耗时脚本加载；页面在分片请求在途时关闭，原文档未交出结束事件" },
+    { "id": 3, "status": "已确认", "pending": false, "abnormal": false, "请求编号": "WATE-0003", "资源路径": "/api/search/query", "耗时毫秒": 220, "来源图册": "DOC-PROD-A", "观测终态": "已观测终态", "登记编号": "WATE-0003", "负责人": "lisi", "生效版本": "1.3.0", "附注": "搜索API调用" },
+    { "id": 4, "status": "已确认", "pending": false, "abnormal": false, "请求编号": "WATE-0004", "资源路径": "/static/font-roboto.woff2", "耗时毫秒": 450, "来源图册": "DOC-PROD-A", "观测终态": "已观测终态", "登记编号": "WATE-0004", "负责人": "wangwu", "生效版本": "1.3.0", "附注": "字体资源加载" },
+    { "id": 5, "status": "已确认", "pending": false, "abnormal": false, "请求编号": "WATE-0005", "资源路径": "/static/product-gallery.js", "耗时毫秒": 1900, "来源图册": "DOC-NEW-B", "观测终态": "已观测终态", "登记编号": "WATE-0005", "负责人": "zhangsan", "生效版本": "1.2.1", "附注": "采集者从新图册对同一路径重新请求，后来成功；与WATE-0002并发，按来源图册独立判定" },
+  ],
+  "measure": [
+    { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "草稿编号": "MEAS-0001", "来源图册": "DOC-PROD-A", "页面URL": "https://example.com/product/123", "请求路径": "/static/product-gallery.js", "关联请求编号": "WATE-0002", "首开时刻": "2025-11-21 14:00:00", "观测终态": "未见终态", "经办人": "zhangsan", "附注": "在途关闭后仍可恢复的浏览器测量草稿，等待恢复并交出时序复查待办" },
+    { "id": 2, "status": "草稿", "pending": true, "abnormal": false, "草稿编号": "MEAS-0002", "来源图册": "DOC-PROD-A", "页面URL": "https://example.com/home", "请求路径": "/api/home/config", "关联请求编号": "", "首开时刻": "2025-11-21 14:05:00", "观测终态": "未见终态", "经办人": "lisi", "附注": "仅人工记录、未关联可证实原请求，恢复动作会被拦截" },
   ],
   "scriptcost": [
     { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "脚本路径": "/static/vendor.js", "解析耗时": 85, "执行耗时": 320, "登记编号": "SCRI-0001", "负责人": "zhangsan", "生效版本": "1.2.0", "附注": "基础库脚本" },
